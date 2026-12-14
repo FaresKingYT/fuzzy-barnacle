@@ -1,5 +1,5 @@
 {
-  "version": "1.1.0",
+  "version": "1.2.0",
   "notes": "Initial release with Stockfish 19 & accuracy slider",
   "downloadUrl": "https://github.com/FaresKingYT/fuzzy-barnacle/releases/latest"
 }
