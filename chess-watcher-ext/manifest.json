@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Chess Board Watcher",
-  "version": "1.4.0",
+  "version": "1.3.0",
   "description": "Reads chess moves from the active tab, evaluates with Stockfish, and draws best-move arrows.",
   "permissions": ["sidePanel", "tabs", "activeTab", "storage"],
   "host_permissions": ["<all_urls>"],
