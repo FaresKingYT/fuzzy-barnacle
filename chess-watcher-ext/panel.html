@@ -1,0 +1,485 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <title>Chess Watcher</title>
+  <style>
+    :root {
+      --bg-dark: #161512;
+      --bg-card: #211f1b;
+      --bg-elevated: #2b2924;
+      --border: #3c3932;
+      --chess-green: #81b64c;
+      --chess-green-dark: #5d8b32;
+      --chess-gold: #d4a84f;
+      --light-sq: #ebecd0;
+      --dark-sq: #739552;
+      --err: #e05252;
+      --text-main: #f3f2ee;
+      --text-muted: #a6a298;
+    }
+
+    * {
+      box-sizing: border-box;
+    }
+
+    body {
+      margin: 0;
+      padding: 12px;
+      font-family: "Segoe UI", system-ui, sans-serif;
+      background-color: var(--bg-dark);
+      background-image:
+        linear-gradient(45deg, rgba(255,255,255,0.015) 25%, transparent 25%),
+        linear-gradient(-45deg, rgba(255,255,255,0.015) 25%, transparent 25%),
+        linear-gradient(45deg, transparent 75%, rgba(255,255,255,0.015) 75%),
+        linear-gradient(-45deg, transparent 75%, rgba(255,255,255,0.015) 75%);
+      background-size: 24px 24px;
+      background-position: 0 0, 0 12px, 12px -12px, -12px 0;
+      color: var(--text-main);
+      min-height: 100vh;
+    }
+
+    .header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      background: linear-gradient(135deg, #27241f, #1d1b17);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 10px 12px;
+      margin-bottom: 10px;
+    }
+
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .mini-board {
+      width: 34px;
+      height: 34px;
+      border-radius: 6px;
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      grid-template-rows: repeat(4, 1fr);
+      overflow: hidden;
+      border: 1px solid rgba(255, 255, 255, 0.2);
+      flex-shrink: 0;
+      transition: transform 0.25s cubic-bezier(0.22, 1, 0.36, 1);
+      will-change: transform;
+    }
+
+    .header:hover .mini-board {
+      transform: rotate(-4deg) scale(1.04);
+    }
+
+    /* Proper alternating chessboard pattern */
+    .mini-board span:nth-child(1),
+    .mini-board span:nth-child(3),
+    .mini-board span:nth-child(6),
+    .mini-board span:nth-child(8),
+    .mini-board span:nth-child(9),
+    .mini-board span:nth-child(11),
+    .mini-board span:nth-child(14),
+    .mini-board span:nth-child(16) {
+      background: var(--light-sq);
+    }
+
+    .mini-board span {
+      background: var(--dark-sq);
+    }
+
+    .title-wrap h1 {
+      margin: 0;
+      font-size: 14px;
+      letter-spacing: 0.2px;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .knight-icon {
+      display: inline-block;
+      color: var(--chess-gold);
+      transition: transform 0.25s ease;
+    }
+
+    .header:hover .knight-icon {
+      transform: translateY(-2px);
+    }
+
+    .title-wrap p {
+      margin: 2px 0 0;
+      font-size: 11px;
+      color: var(--text-muted);
+    }
+
+    .live-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 11px;
+      font-weight: 700;
+      padding: 4px 9px;
+      border-radius: 999px;
+      background: rgba(255, 255, 255, 0.05);
+      border: 1px solid var(--border);
+      color: var(--text-muted);
+    }
+
+    .live-dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: #6c685f;
+      will-change: transform, opacity;
+    }
+
+    .live-pill.watching {
+      color: var(--chess-green);
+      border-color: rgba(129, 182, 76, 0.45);
+      background: rgba(129, 182, 76, 0.12);
+    }
+
+    .live-pill.watching .live-dot {
+      background: var(--chess-green);
+      animation: pulseDot 1.6s infinite ease-in-out;
+    }
+
+    @keyframes pulseDot {
+      0%, 100% { transform: scale(1); opacity: 1; }
+      50% { transform: scale(1.3); opacity: 0.55; }
+    }
+
+    .card {
+      background: var(--bg-card);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 9px 11px;
+      margin-bottom: 10px;
+      transition: border-color 0.2s ease;
+    }
+
+    #status {
+      font-size: 12.5px;
+      line-height: 1.4;
+      color: #e4e1d8;
+    }
+
+    #engineBox.loading {
+      border-color: var(--chess-gold);
+    }
+
+    #engineBox.ready {
+      border-color: rgba(129, 182, 76, 0.55);
+    }
+
+    #engineStatus {
+      font-size: 12px;
+      font-weight: 600;
+      color: var(--chess-gold);
+      margin-bottom: 7px;
+    }
+
+    #engineStatus.ready {
+      color: var(--chess-green);
+    }
+
+    #engineStatus.error {
+      color: var(--err);
+    }
+
+    #loadBtn {
+      width: 100%;
+      padding: 8px 10px;
+      border: none;
+      border-radius: 6px;
+      cursor: pointer;
+      font-weight: 700;
+      font-size: 12.5px;
+      background: linear-gradient(135deg, var(--chess-green), var(--chess-green-dark));
+      color: #ffffff;
+      transition: transform 0.14s ease, opacity 0.2s ease;
+      will-change: transform;
+    }
+
+    #loadBtn:hover:not(:disabled) {
+      transform: translateY(-1px);
+    }
+
+    #loadBtn:active:not(:disabled) {
+      transform: translateY(0);
+    }
+
+    #loadBtn:disabled {
+      opacity: 0.5;
+      cursor: default;
+    }
+
+    /* Settings Accordion */
+    .settings-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      cursor: pointer;
+      user-select: none;
+      font-size: 12px;
+      font-weight: 700;
+      color: var(--text-main);
+    }
+
+    .settings-header span.badge {
+      font-size: 11px;
+      font-weight: 600;
+      color: var(--chess-gold);
+      background: rgba(212, 168, 79, 0.14);
+      padding: 2px 7px;
+      border-radius: 999px;
+      border: 1px solid rgba(212, 168, 79, 0.3);
+    }
+
+    .settings-body {
+      margin-top: 9px;
+      padding-top: 9px;
+      border-top: 1px solid var(--border);
+    }
+
+    .settings-body.hidden {
+      display: none;
+    }
+
+    .preset-row {
+      display: grid;
+      grid-template-columns: repeat(5, 1fr);
+      gap: 4px;
+      margin-bottom: 8px;
+    }
+
+    .preset-btn {
+      padding: 5px 2px;
+      font-size: 10.5px;
+      font-weight: 700;
+      border-radius: 5px;
+      border: 1px solid var(--border);
+      background: var(--bg-elevated);
+      color: var(--text-muted);
+      cursor: pointer;
+      transition: transform 0.12s ease, background-color 0.15s ease, color 0.15s ease;
+    }
+
+    .preset-btn:hover {
+      color: var(--text-main);
+    }
+
+    .preset-btn.active {
+      background: rgba(129, 182, 76, 0.22);
+      border-color: var(--chess-green);
+      color: #ffffff;
+    }
+
+    .slider-row {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      margin-bottom: 5px;
+    }
+
+    input[type="range"] {
+      flex: 1;
+      accent-color: var(--chess-green);
+      cursor: pointer;
+    }
+
+    .elo-readout {
+      font-size: 11.5px;
+      font-weight: 700;
+      color: var(--chess-green);
+      min-width: 72px;
+      text-align: right;
+    }
+
+    .settings-note {
+      font-size: 11px;
+      color: var(--text-muted);
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+
+    .saved-toast {
+      color: var(--chess-green);
+      font-weight: 600;
+      opacity: 0;
+      transition: opacity 0.25s ease;
+    }
+
+    .saved-toast.show {
+      opacity: 1;
+    }
+
+    #best {
+      background: linear-gradient(135deg, rgba(129, 182, 76, 0.16), var(--bg-card));
+      border: 1px solid rgba(129, 182, 76, 0.45);
+      color: #a9e36b;
+      padding: 10px 11px;
+      border-radius: 8px;
+      font-weight: 700;
+      margin-bottom: 10px;
+      font-size: 13px;
+      transition: transform 0.16s cubic-bezier(0.22, 1, 0.36, 1);
+      will-change: transform;
+    }
+
+    #best.flash {
+      transform: scale(1.018);
+    }
+
+    .moves-label {
+      display: flex;
+      justify-content: space-between;
+      font-size: 10.5px;
+      text-transform: uppercase;
+      letter-spacing: 0.7px;
+      color: var(--text-muted);
+      margin-bottom: 5px;
+    }
+
+    textarea {
+      width: 100%;
+      height: 150px;
+      background: var(--bg-elevated);
+      color: var(--text-main);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 9px;
+      font-family: Consolas, monospace;
+      font-size: 12px;
+      line-height: 1.45;
+      resize: vertical;
+      outline: none;
+    }
+
+    textarea:focus {
+      border-color: var(--chess-green);
+    }
+
+    .row {
+      display: flex;
+      gap: 8px;
+      margin-top: 10px;
+    }
+
+    button.actionBtn {
+      flex: 1;
+      padding: 8px 10px;
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      cursor: pointer;
+      font-weight: 700;
+      font-size: 12px;
+      background: var(--bg-elevated);
+      color: var(--text-main);
+      transition: transform 0.12s ease, opacity 0.2s ease;
+      will-change: transform;
+    }
+
+    #startBtn:not(:disabled) {
+      background: var(--chess-green-dark);
+      border-color: var(--chess-green);
+    }
+
+    #stopBtn:not(:disabled) {
+      background: #8f2d2d;
+      border-color: #c24242;
+    }
+
+    button.actionBtn:hover:not(:disabled) {
+      transform: translateY(-1px);
+    }
+
+    button.actionBtn:active:not(:disabled) {
+      transform: translateY(0);
+    }
+
+    button.actionBtn:disabled {
+      opacity: 0.45;
+      cursor: default;
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      *, *::before, *::after {
+        animation-duration: 0.01ms !important;
+        transition-duration: 0.01ms !important;
+      }
+    }
+  </style>
+</head>
+<body>
+  <div class="header">
+    <div class="brand">
+      <div class="mini-board" aria-hidden="true">
+        <span></span><span></span><span></span><span></span>
+        <span></span><span></span><span></span><span></span>
+        <span></span><span></span><span></span><span></span>
+        <span></span><span></span><span></span><span></span>
+      </div>
+      <div class="title-wrap">
+        <h1><span class="knight-icon">♞</span> Chess Watcher</h1>
+        <p>Stockfish Accuracy &amp; Arrow Coach</p>
+      </div>
+    </div>
+    <div id="livePill" class="live-pill">
+      <span class="live-dot"></span>
+      <span id="liveText">IDLE</span>
+    </div>
+  </div>
+
+  <div id="status" class="card">Step 1: Load Stockfish, choose your accuracy level, and press Start.</div>
+
+  <div id="engineBox" class="card">
+    <div id="engineStatus">Engine: Not loaded (Est. load: ~3s)</div>
+    <button id="loadBtn" type="button">Load Stockfish</button>
+  </div>
+
+  <div class="card">
+    <div id="settingsToggle" class="settings-header">
+      <span>⚙ Target Accuracy &amp; Strength</span>
+      <span id="accuracyBadge" class="badge">~85% • 1700 Elo</span>
+    </div>
+    <div id="settingsBody" class="settings-body">
+      <div class="preset-row">
+        <button type="button" class="preset-btn" data-acc="65">65%</button>
+        <button type="button" class="preset-btn" data-acc="78">78%</button>
+        <button type="button" class="preset-btn" data-acc="85">85%</button>
+        <button type="button" class="preset-btn" data-acc="92">92%</button>
+        <button type="button" class="preset-btn" data-acc="98">GM 98%</button>
+      </div>
+      <div class="slider-row">
+        <input id="accuracySlider" type="range" min="60" max="99" step="1" value="85" />
+        <div id="eloReadout" class="elo-readout">~1700 Elo</div>
+      </div>
+      <div class="settings-note">
+        <span id="levelDesc">Balanced club-level play</span>
+        <span id="savedToast" class="saved-toast">✓ Saved</span>
+      </div>
+    </div>
+  </div>
+
+  <div id="best">Best move: --</div>
+
+  <div class="moves-label">
+    <span>Recorded Notation</span>
+    <span>PGN / SAN</span>
+  </div>
+  <textarea id="moves" readonly placeholder="Moves appear here..."></textarea>
+
+  <div class="row">
+    <button id="startBtn" class="actionBtn" type="button" disabled>Start</button>
+    <button id="stopBtn" class="actionBtn" type="button" disabled>Stop</button>
+    <button id="copyBtn" class="actionBtn" type="button">Copy</button>
+  </div>
+
+  <script src="panel.js"></script>
+</body>
+</html>
