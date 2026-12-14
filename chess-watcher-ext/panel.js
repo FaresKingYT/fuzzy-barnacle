@@ -2,6 +2,16 @@ const ENGINE_WORKER_FILE = "engine/stockfish-19-lite-single.js";
 const EST_LOAD_SECONDS = 3;
 const LOAD_TIMEOUT_MS = 20000;
 const STORAGE_KEY = "cw_accuracy_setting_v1";
+const UPDATE_CHECK_URL =
+  "https://raw.githubusercontent.com/FaresKingYT/fuzzy-barnacle/refs/heads/main/chess-watcher-ext/version.json";
+const RELEASES_FALLBACK_URL =
+  "https://github.com/FaresKingYT/fuzzy-barnacle/releases/latest";
+
+const updateBanner = document.getElementById("updateBanner");
+const updateTitle = document.getElementById("updateTitle");
+const updateNotes = document.getElementById("updateNotes");
+const updateLink = document.getElementById("updateLink");
+const versionBadge = document.getElementById("versionBadge");
 
 const statusEl = document.getElementById("status");
 const engineBoxEl = document.getElementById("engineBox");
@@ -42,6 +52,41 @@ let latestBestUci = "";
 
 let targetAccuracy = 85;
 
+function compareSemver(a, b) {
+  const pa = String(a || "0.0.0").replace(/^v/i, "").split(".").map((n) => parseInt(n, 10) || 0);
+  const pb = String(b || "0.0.0").replace(/^v/i, "").split(".").map((n) => parseInt(n, 10) || 0);
+  const len = Math.max(pa.length, pb.length);
+  for (let i = 0; i < len; i++) {
+    const va = pa[i] || 0;
+    const vb = pb[i] || 0;
+    if (va > vb) return 1;
+    if (va < vb) return -1;
+  }
+  return 0;
+}
+
+async function checkForGitHubUpdate() {
+  const localVersion = chrome.runtime.getManifest().version || "1.1.0";
+  versionBadge.textContent = `v${localVersion}`;
+
+  if (!UPDATE_CHECK_URL) return;
+
+  try {
+    const res = await fetch(`${UPDATE_CHECK_URL}?t=${Date.now()}`, { cache: "no-store" });
+    if (!res.ok) return;
+    const data = await res.json();
+    if (data && data.version && compareSemver(data.version, localVersion) > 0) {
+      updateTitle.textContent = `Update v${data.version} Available!`;
+      updateNotes.textContent =
+        data.notes || "Download ZIP, extract over folder, and hit Reload.";
+      updateLink.href = data.downloadUrl || RELEASES_FALLBACK_URL;
+      updateBanner.classList.add("visible");
+    }
+  } catch {
+    // Offline or unreachable; fail silently
+  }
+}
+
 function getStrengthProfile(acc) {
   const clamped = Math.max(60, Math.min(99, Number(acc) || 85));
   if (clamped >= 96) {
@@ -55,7 +100,6 @@ function getStrengthProfile(acc) {
       desc: "Grandmaster strength (~95-99% accuracy)"
     };
   }
-  // Map 60..95 accuracy -> 800..2450 Elo & Skill Level 1..18
   const ratio = (clamped - 60) / 35;
   const elo = Math.round(800 + ratio * 1650);
   const skillLevel = Math.max(1, Math.min(19, Math.round(1 + ratio * 18)));
@@ -132,7 +176,6 @@ function saveAccuracySetting(acc) {
   if (chrome.storage && chrome.storage.local) {
     chrome.storage.local.set({ [STORAGE_KEY]: targetAccuracy }).catch(() => {});
   }
-  // Re-evaluate current board at the newly selected accuracy if currently watching
   if (isWatching && engineReady && latestFen) {
     lastEvaluatedFen = "";
     analyzeFen(latestFen);
@@ -453,5 +496,6 @@ chrome.tabs.onActivated.addListener(() => {
 });
 
 loadSavedSettings();
+checkForGitHubUpdate();
 setEngineUiState("", `Engine: Not loaded (Est. load: ~${EST_LOAD_SECONDS}s)`);
 sendToActiveTab({ type: "GET_STATE" });
