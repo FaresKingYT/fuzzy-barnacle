@@ -39,6 +39,7 @@
       min-height: 100vh;
     }
 
+    /* Optional soft update banner */
     .update-banner {
       display: none;
       align-items: center;
@@ -80,6 +81,98 @@
 
     .update-link:hover {
       transform: translateY(-1px);
+    }
+
+    /* Mandatory / Forced Update Lock Overlay */
+    .force-lock {
+      display: none;
+      position: fixed;
+      inset: 0;
+      z-index: 9999;
+      background: rgba(18, 17, 14, 0.96);
+      backdrop-filter: blur(4px);
+      padding: 18px;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      text-align: center;
+    }
+
+    .force-lock.visible {
+      display: flex;
+    }
+
+    .force-card {
+      background: var(--bg-card);
+      border: 1px solid var(--chess-gold);
+      border-radius: 12px;
+      padding: 18px 16px;
+      width: 100%;
+      max-width: 320px;
+    }
+
+    .force-icon {
+      font-size: 28px;
+      color: var(--chess-gold);
+      margin-bottom: 6px;
+    }
+
+    .force-card h2 {
+      margin: 0 0 6px;
+      font-size: 16px;
+      color: var(--chess-gold);
+    }
+
+    .force-card p {
+      margin: 0 0 12px;
+      font-size: 12.5px;
+      line-height: 1.45;
+      color: var(--text-main);
+    }
+
+    .force-steps {
+      text-align: left;
+      background: var(--bg-elevated);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 9px 11px;
+      margin-bottom: 14px;
+      font-size: 11.5px;
+      color: var(--text-muted);
+      line-height: 1.5;
+    }
+
+    .force-steps strong {
+      color: var(--text-main);
+    }
+
+    .force-btn {
+      display: block;
+      width: 100%;
+      padding: 10px 12px;
+      border-radius: 7px;
+      background: linear-gradient(135deg, var(--chess-green), var(--chess-green-dark));
+      color: #ffffff;
+      text-decoration: none;
+      font-weight: 700;
+      font-size: 13px;
+      margin-bottom: 8px;
+    }
+
+    .recheck-btn {
+      width: 100%;
+      padding: 7px 10px;
+      border-radius: 6px;
+      border: 1px solid var(--border);
+      background: var(--bg-elevated);
+      color: var(--text-muted);
+      font-size: 11.5px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+
+    .recheck-btn:hover {
+      color: var(--text-main);
     }
 
     .header {
@@ -467,6 +560,23 @@
   </style>
 </head>
 <body>
+  <!-- Mandatory Update Lock Screen -->
+  <div id="forceLock" class="force-lock" role="dialog" aria-modal="true">
+    <div class="force-card">
+      <div class="force-icon">♞</div>
+      <h2 id="forceTitle">Update Required</h2>
+      <p id="forceNotes">A newer version of Chess Watcher is required to continue.</p>
+      <div class="force-steps">
+        1. Click <strong>Download Update</strong> below.<br />
+        2. Extract the ZIP into your existing extension folder.<br />
+        3. Open <strong>chrome://extensions</strong> and click <strong>Reload</strong>.
+      </div>
+      <a id="forceLink" class="force-btn" href="#" target="_blank" rel="noopener noreferrer">Download Update</a>
+      <button id="recheckBtn" class="recheck-btn" type="button">Check Again</button>
+    </div>
+  </div>
+
+  <!-- Optional Update Banner -->
   <div id="updateBanner" class="update-banner">
     <div class="update-info">
       <strong id="updateTitle">Update Available!</strong>
