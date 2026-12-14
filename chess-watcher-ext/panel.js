@@ -6,7 +6,6 @@ const UPDATE_CHECK_URL =
   "https://raw.githubusercontent.com/FaresKingYT/fuzzy-barnacle/refs/heads/main/chess-watcher-ext/version.json";
 const RELEASES_FALLBACK_URL =
   "https://github.com/FaresKingYT/fuzzy-barnacle/releases/latest";
-const UPDATE_POLL_MS = 60000;
 
 const forceLock = document.getElementById("forceLock");
 const forceTitle = document.getElementById("forceTitle");
@@ -88,21 +87,25 @@ function lockForMandatoryUpdate(remoteVersion, notes, url) {
   forceLink.href = url || RELEASES_FALLBACK_URL;
   forceLock.classList.add("visible");
   updateBanner.classList.remove("visible");
+  setEngineUiState(
+    engineReady ? "ready" : engineLoading ? "loading" : "",
+    engineStatusEl.textContent
+  );
 }
 
 async function checkForGitHubUpdate() {
   const localVersion = chrome.runtime.getManifest().version || "1.1.0";
   versionBadge.textContent = `v${localVersion}`;
 
-  if (!UPDATE_CHECK_URL) return;
+  if (!UPDATE_CHECK_URL) return false;
 
   try {
     const res = await fetch(`${UPDATE_CHECK_URL}?t=${Date.now()}`, { cache: "no-store" });
-    if (!res.ok) return;
+    if (!res.ok) return false;
     const data = await res.json();
     if (data && data.version && compareSemver(data.version, localVersion) > 0) {
       const targetUrl = data.downloadUrl || RELEASES_FALLBACK_URL;
-      const shouldForce = data.forceUpdate !== false; // Forces update by default when version is newer
+      const shouldForce = data.forceUpdate !== false;
       if (shouldForce) {
         lockForMandatoryUpdate(data.version, data.notes, targetUrl);
       } else {
@@ -112,13 +115,16 @@ async function checkForGitHubUpdate() {
         updateLink.href = targetUrl;
         updateBanner.classList.add("visible");
       }
+      return shouldForce;
     } else {
       updateRequired = false;
       forceLock.classList.remove("visible");
       updateBanner.classList.remove("visible");
+      return false;
     }
   } catch {
     // Offline or unreachable; fail silently
+    return updateRequired;
   }
 }
 
@@ -128,14 +134,6 @@ recheckBtn.addEventListener("click", () => {
     recheckBtn.textContent = "Check Again";
   });
 });
-
-document.addEventListener("visibilitychange", () => {
-  if (!document.hidden) {
-    checkForGitHubUpdate();
-  }
-});
-
-setInterval(checkForGitHubUpdate, UPDATE_POLL_MS);
 
 function getStrengthProfile(acc) {
   const clamped = Math.max(60, Math.min(99, Number(acc) || 85));
@@ -421,6 +419,8 @@ function attachWorker(workerUrl, workerType) {
 function loadStockfish() {
   if (engineReady || engineLoading || updateRequired) return;
 
+  checkForGitHubUpdate();
+
   engineLoading = true;
   engineReady = false;
   loadStartTime = Date.now();
@@ -485,6 +485,7 @@ loadBtn.addEventListener("click", () => {
 
 startBtn.addEventListener("click", () => {
   if (updateRequired) return;
+  checkForGitHubUpdate();
   if (!engineReady) {
     statusEl.textContent = "Load Stockfish first before pressing Start.";
     return;
