@@ -39,6 +39,49 @@
       min-height: 100vh;
     }
 
+    .update-banner {
+      display: none;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      background: linear-gradient(135deg, rgba(212, 168, 79, 0.22), rgba(129, 182, 76, 0.18));
+      border: 1px solid var(--chess-gold);
+      border-radius: 8px;
+      padding: 8px 10px;
+      margin-bottom: 10px;
+      font-size: 12px;
+    }
+
+    .update-banner.visible {
+      display: flex;
+    }
+
+    .update-info strong {
+      color: var(--chess-gold);
+      display: block;
+    }
+
+    .update-info span {
+      color: var(--text-main);
+      font-size: 11px;
+    }
+
+    .update-link {
+      background: var(--chess-gold);
+      color: #161512;
+      text-decoration: none;
+      font-weight: 700;
+      font-size: 11.5px;
+      padding: 6px 10px;
+      border-radius: 6px;
+      white-space: nowrap;
+      transition: transform 0.12s ease;
+    }
+
+    .update-link:hover {
+      transform: translateY(-1px);
+    }
+
     .header {
       display: flex;
       align-items: center;
@@ -74,7 +117,6 @@
       transform: rotate(-4deg) scale(1.04);
     }
 
-    /* Proper alternating chessboard pattern */
     .mini-board span:nth-child(1),
     .mini-board span:nth-child(3),
     .mini-board span:nth-child(6),
@@ -97,6 +139,16 @@
       display: flex;
       align-items: center;
       gap: 6px;
+    }
+
+    .version-tag {
+      font-size: 10px;
+      font-weight: 600;
+      color: var(--text-muted);
+      background: rgba(255, 255, 255, 0.06);
+      padding: 1px 6px;
+      border-radius: 999px;
+      border: 1px solid var(--border);
     }
 
     .knight-icon {
@@ -217,7 +269,6 @@
       cursor: default;
     }
 
-    /* Settings Accordion */
     .settings-header {
       display: flex;
       align-items: center;
@@ -416,6 +467,14 @@
   </style>
 </head>
 <body>
+  <div id="updateBanner" class="update-banner">
+    <div class="update-info">
+      <strong id="updateTitle">Update Available!</strong>
+      <span id="updateNotes">Download the latest version from GitHub.</span>
+    </div>
+    <a id="updateLink" class="update-link" href="#" target="_blank" rel="noopener noreferrer">Download</a>
+  </div>
+
   <div class="header">
     <div class="brand">
       <div class="mini-board" aria-hidden="true">
@@ -425,7 +484,11 @@
         <span></span><span></span><span></span><span></span>
       </div>
       <div class="title-wrap">
-        <h1><span class="knight-icon">♞</span> Chess Watcher</h1>
+        <h1>
+          <span class="knight-icon">♞</span>
+          Chess Watcher
+          <span id="versionBadge" class="version-tag">v1.1.0</span>
+        </h1>
         <p>Stockfish Accuracy &amp; Arrow Coach</p>
       </div>
     </div>
