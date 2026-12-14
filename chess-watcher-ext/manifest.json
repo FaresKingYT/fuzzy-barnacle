@@ -1,33 +1,6 @@
 {
-  "manifest_version": 3,
-  "name": "Chess Board Watcher",
   "version": "1.2.0",
-  "description": "Reads chess moves from the active tab, evaluates with Stockfish, and draws best-move arrows.",
-  "permissions": ["sidePanel", "tabs", "activeTab", "storage"],
-  "host_permissions": ["<all_urls>"],
-  "content_security_policy": {
-    "extension_pages": "script-src 'self' 'wasm-unsafe-eval'; object-src 'self';"
-  },
-  "action": {
-    "default_title": "Chess Board Watcher"
-  },
-  "side_panel": {
-    "default_path": "panel.html"
-  },
-  "background": {
-    "service_worker": "background.js"
-  },
-  "content_scripts": [
-    {
-      "matches": ["<all_urls>"],
-      "js": ["lib/chess.min.js", "content.js"],
-      "run_at": "document_idle"
-    }
-  ],
-  "web_accessible_resources": [
-    {
-      "resources": ["engine/*", "lib/*"],
-      "matches": ["<all_urls>"]
-    }
-  ]
+  "forceUpdate": true,
+  "notes": "Required update: performance & Stockfish improvements.",
+  "downloadUrl": "https://github.com/FaresKingYT/fuzzy-barnacle/archive/refs/heads/main.zip"
 }
