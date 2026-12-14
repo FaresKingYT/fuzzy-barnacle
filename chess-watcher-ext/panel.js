@@ -13,12 +13,6 @@ const forceNotes = document.getElementById("forceNotes");
 const forceLink = document.getElementById("forceLink");
 const recheckBtn = document.getElementById("recheckBtn");
 
-const updateBanner = document.getElementById("updateBanner");
-const updateTitle = document.getElementById("updateTitle");
-const updateNotes = document.getElementById("updateNotes");
-const updateLink = document.getElementById("updateLink");
-const versionBadge = document.getElementById("versionBadge");
-
 const statusEl = document.getElementById("status");
 const engineBoxEl = document.getElementById("engineBox");
 const engineStatusEl = document.getElementById("engineStatus");
@@ -59,17 +53,8 @@ let latestBestUci = "";
 
 let targetAccuracy = 85;
 
-function compareSemver(a, b) {
-  const pa = String(a || "0.0.0").replace(/^v/i, "").split(".").map((n) => parseInt(n, 10) || 0);
-  const pb = String(b || "0.0.0").replace(/^v/i, "").split(".").map((n) => parseInt(n, 10) || 0);
-  const len = Math.max(pa.length, pb.length);
-  for (let i = 0; i < len; i++) {
-    const va = pa[i] || 0;
-    const vb = pb[i] || 0;
-    if (va > vb) return 1;
-    if (va < vb) return -1;
-  }
-  return 0;
+function normalizeVersion(v) {
+  return String(v || "").trim().replace(/^v/i, "");
 }
 
 function lockForMandatoryUpdate(remoteVersion, notes, url) {
@@ -81,12 +66,11 @@ function lockForMandatoryUpdate(remoteVersion, notes, url) {
   if (engineWorker && engineReady) {
     engineWorker.postMessage("stop");
   }
-  forceTitle.textContent = `Update v${remoteVersion} Required`;
+  forceTitle.textContent = `Update to v${remoteVersion} Required`;
   forceNotes.textContent =
-    notes || "A new required version is available. Update to continue using Chess Watcher.";
+    notes || "Your version does not match the latest release. Update to continue.";
   forceLink.href = url || RELEASES_FALLBACK_URL;
   forceLock.classList.add("visible");
-  updateBanner.classList.remove("visible");
   setEngineUiState(
     engineReady ? "ready" : engineLoading ? "loading" : "",
     engineStatusEl.textContent
@@ -94,45 +78,37 @@ function lockForMandatoryUpdate(remoteVersion, notes, url) {
 }
 
 async function checkForGitHubUpdate() {
-  const localVersion = chrome.runtime.getManifest().version || "1.1.0";
-  versionBadge.textContent = `v${localVersion}`;
-
+  const localVersion = normalizeVersion(chrome.runtime.getManifest().version || "1.1.0");
   if (!UPDATE_CHECK_URL) return false;
 
   try {
     const res = await fetch(`${UPDATE_CHECK_URL}?t=${Date.now()}`, { cache: "no-store" });
-    if (!res.ok) return false;
+    if (!res.ok) return updateRequired;
     const data = await res.json();
-    if (data && data.version && compareSemver(data.version, localVersion) > 0) {
-      const targetUrl = data.downloadUrl || RELEASES_FALLBACK_URL;
-      const shouldForce = data.forceUpdate !== false;
-      if (shouldForce) {
-        lockForMandatoryUpdate(data.version, data.notes, targetUrl);
-      } else {
-        updateTitle.textContent = `Update v${data.version} Available!`;
-        updateNotes.textContent =
-          data.notes || "Download ZIP, extract over folder, and hit Reload.";
-        updateLink.href = targetUrl;
-        updateBanner.classList.add("visible");
-      }
-      return shouldForce;
-    } else {
-      updateRequired = false;
-      forceLock.classList.remove("visible");
-      updateBanner.classList.remove("visible");
-      return false;
+    const remoteVersion = normalizeVersion(data && data.version);
+    if (!remoteVersion) return updateRequired;
+
+    if (remoteVersion !== localVersion) {
+      lockForMandatoryUpdate(
+        remoteVersion,
+        data.notes,
+        data.downloadUrl || RELEASES_FALLBACK_URL
+      );
+      return true;
     }
+
+    updateRequired = false;
+    forceLock.classList.remove("visible");
+    return false;
   } catch {
-    // Offline or unreachable; fail silently
     return updateRequired;
   }
 }
 
-recheckBtn.addEventListener("click", () => {
+recheckBtn.addEventListener("click", async () => {
   recheckBtn.textContent = "Checking...";
-  checkForGitHubUpdate().finally(() => {
-    recheckBtn.textContent = "Check Again";
-  });
+  await checkForGitHubUpdate();
+  recheckBtn.textContent = "Check Again";
 });
 
 function getStrengthProfile(acc) {
@@ -416,10 +392,11 @@ function attachWorker(workerUrl, workerType) {
   }, 600);
 }
 
-function loadStockfish() {
+async function loadStockfish() {
   if (engineReady || engineLoading || updateRequired) return;
 
-  checkForGitHubUpdate();
+  const blocked = await checkForGitHubUpdate();
+  if (blocked || updateRequired) return;
 
   engineLoading = true;
   engineReady = false;
@@ -483,9 +460,10 @@ loadBtn.addEventListener("click", () => {
   loadStockfish();
 });
 
-startBtn.addEventListener("click", () => {
+startBtn.addEventListener("click", async () => {
   if (updateRequired) return;
-  checkForGitHubUpdate();
+  const blocked = await checkForGitHubUpdate();
+  if (blocked || updateRequired) return;
   if (!engineReady) {
     statusEl.textContent = "Load Stockfish first before pressing Start.";
     return;
@@ -549,6 +527,5 @@ chrome.tabs.onActivated.addListener(() => {
 });
 
 loadSavedSettings();
-checkForGitHubUpdate();
 setEngineUiState("", `Engine: Not loaded (Est. load: ~${EST_LOAD_SECONDS}s)`);
 sendToActiveTab({ type: "GET_STATE" });
