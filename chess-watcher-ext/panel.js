@@ -60,9 +60,13 @@ let latestBestUci = "";
 
 let targetAccuracy = 85;
 
+function normalizeVersion(v) {
+  return String(v || "").trim().replace(/^v/i, "");
+}
+
 function compareSemver(a, b) {
-  const pa = String(a || "0.0.0").replace(/^v/i, "").split(".").map((n) => parseInt(n, 10) || 0);
-  const pb = String(b || "0.0.0").replace(/^v/i, "").split(".").map((n) => parseInt(n, 10) || 0);
+  const pa = normalizeVersion(a || "0.0.0").split(".").map((n) => parseInt(n, 10) || 0);
+  const pb = normalizeVersion(b || "0.0.0").split(".").map((n) => parseInt(n, 10) || 0);
   const len = Math.max(pa.length, pb.length);
   for (let i = 0; i < len; i++) {
     const va = pa[i] || 0;
@@ -88,10 +92,14 @@ function lockForMandatoryUpdate(remoteVersion, notes, url) {
   forceLink.href = url || RELEASES_FALLBACK_URL;
   forceLock.classList.add("visible");
   updateBanner.classList.remove("visible");
+  setEngineUiState(
+    engineReady ? "ready" : engineLoading ? "loading" : "",
+    engineStatusEl.textContent
+  );
 }
 
-async function checkForGitHubUpdate() {
-  const localVersion = chrome.runtime.getManifest().version || "1.1.0";
+async function syncVersionFromGitHub() {
+  const localVersion = normalizeVersion(chrome.runtime.getManifest().version || "1.1.0");
   versionBadge.textContent = `v${localVersion}`;
 
   if (!UPDATE_CHECK_URL) return;
@@ -100,42 +108,50 @@ async function checkForGitHubUpdate() {
     const res = await fetch(`${UPDATE_CHECK_URL}?t=${Date.now()}`, { cache: "no-store" });
     if (!res.ok) return;
     const data = await res.json();
-    if (data && data.version && compareSemver(data.version, localVersion) > 0) {
-      const targetUrl = data.downloadUrl || RELEASES_FALLBACK_URL;
-      const shouldForce = data.forceUpdate !== false; // Forces update by default when version is newer
-      if (shouldForce) {
-        lockForMandatoryUpdate(data.version, data.notes, targetUrl);
-      } else {
-        updateTitle.textContent = `Update v${data.version} Available!`;
-        updateNotes.textContent =
-          data.notes || "Download ZIP, extract over folder, and hit Reload.";
-        updateLink.href = targetUrl;
-        updateBanner.classList.add("visible");
-      }
+    const remoteVersion = normalizeVersion(data && data.version);
+    if (!remoteVersion) return;
+
+    // Show the version published in GitHub's version.json
+    versionBadge.textContent = `v${remoteVersion}`;
+
+    const targetUrl = data.downloadUrl || RELEASES_FALLBACK_URL;
+    const isBehindLocal = compareSemver(remoteVersion, localVersion) > 0;
+    const shouldForce = Boolean(data.forceUpdate) && isBehindLocal;
+
+    if (shouldForce) {
+      lockForMandatoryUpdate(remoteVersion, data.notes, targetUrl);
+    } else if (isBehindLocal) {
+      updateRequired = false;
+      forceLock.classList.remove("visible");
+      updateTitle.textContent = `Update v${remoteVersion} Available!`;
+      updateNotes.textContent =
+        data.notes || "Download ZIP, extract over folder, and hit Reload.";
+      updateLink.href = targetUrl;
+      updateBanner.classList.add("visible");
     } else {
       updateRequired = false;
       forceLock.classList.remove("visible");
       updateBanner.classList.remove("visible");
     }
   } catch {
-    // Offline or unreachable; fail silently
+    // Keep local manifest badge if GitHub cannot be reached
   }
 }
 
 recheckBtn.addEventListener("click", () => {
   recheckBtn.textContent = "Checking...";
-  checkForGitHubUpdate().finally(() => {
+  syncVersionFromGitHub().finally(() => {
     recheckBtn.textContent = "Check Again";
   });
 });
 
 document.addEventListener("visibilitychange", () => {
   if (!document.hidden) {
-    checkForGitHubUpdate();
+    syncVersionFromGitHub();
   }
 });
 
-setInterval(checkForGitHubUpdate, UPDATE_POLL_MS);
+setInterval(syncVersionFromGitHub, UPDATE_POLL_MS);
 
 function getStrengthProfile(acc) {
   const clamped = Math.max(60, Math.min(99, Number(acc) || 85));
@@ -548,6 +564,6 @@ chrome.tabs.onActivated.addListener(() => {
 });
 
 loadSavedSettings();
-checkForGitHubUpdate();
+syncVersionFromGitHub();
 setEngineUiState("", `Engine: Not loaded (Est. load: ~${EST_LOAD_SECONDS}s)`);
 sendToActiveTab({ type: "GET_STATE" });
