@@ -6,6 +6,13 @@ const UPDATE_CHECK_URL =
   "https://raw.githubusercontent.com/FaresKingYT/fuzzy-barnacle/refs/heads/main/chess-watcher-ext/version.json";
 const RELEASES_FALLBACK_URL =
   "https://github.com/FaresKingYT/fuzzy-barnacle/releases/latest";
+const UPDATE_POLL_MS = 60000;
+
+const forceLock = document.getElementById("forceLock");
+const forceTitle = document.getElementById("forceTitle");
+const forceNotes = document.getElementById("forceNotes");
+const forceLink = document.getElementById("forceLink");
+const recheckBtn = document.getElementById("recheckBtn");
 
 const updateBanner = document.getElementById("updateBanner");
 const updateTitle = document.getElementById("updateTitle");
@@ -38,6 +45,7 @@ let engineWorker = null;
 let engineReady = false;
 let engineLoading = false;
 let isWatching = false;
+let updateRequired = false;
 let uciSent = false;
 let readySent = false;
 
@@ -65,6 +73,23 @@ function compareSemver(a, b) {
   return 0;
 }
 
+function lockForMandatoryUpdate(remoteVersion, notes, url) {
+  updateRequired = true;
+  if (isWatching) {
+    isWatching = false;
+    sendToActiveTab({ type: "STOP_WATCH" });
+  }
+  if (engineWorker && engineReady) {
+    engineWorker.postMessage("stop");
+  }
+  forceTitle.textContent = `Update v${remoteVersion} Required`;
+  forceNotes.textContent =
+    notes || "A new required version is available. Update to continue using Chess Watcher.";
+  forceLink.href = url || RELEASES_FALLBACK_URL;
+  forceLock.classList.add("visible");
+  updateBanner.classList.remove("visible");
+}
+
 async function checkForGitHubUpdate() {
   const localVersion = chrome.runtime.getManifest().version || "1.1.0";
   versionBadge.textContent = `v${localVersion}`;
@@ -76,16 +101,41 @@ async function checkForGitHubUpdate() {
     if (!res.ok) return;
     const data = await res.json();
     if (data && data.version && compareSemver(data.version, localVersion) > 0) {
-      updateTitle.textContent = `Update v${data.version} Available!`;
-      updateNotes.textContent =
-        data.notes || "Download ZIP, extract over folder, and hit Reload.";
-      updateLink.href = data.downloadUrl || RELEASES_FALLBACK_URL;
-      updateBanner.classList.add("visible");
+      const targetUrl = data.downloadUrl || RELEASES_FALLBACK_URL;
+      const shouldForce = data.forceUpdate !== false; // Forces update by default when version is newer
+      if (shouldForce) {
+        lockForMandatoryUpdate(data.version, data.notes, targetUrl);
+      } else {
+        updateTitle.textContent = `Update v${data.version} Available!`;
+        updateNotes.textContent =
+          data.notes || "Download ZIP, extract over folder, and hit Reload.";
+        updateLink.href = targetUrl;
+        updateBanner.classList.add("visible");
+      }
+    } else {
+      updateRequired = false;
+      forceLock.classList.remove("visible");
+      updateBanner.classList.remove("visible");
     }
   } catch {
     // Offline or unreachable; fail silently
   }
 }
+
+recheckBtn.addEventListener("click", () => {
+  recheckBtn.textContent = "Checking...";
+  checkForGitHubUpdate().finally(() => {
+    recheckBtn.textContent = "Check Again";
+  });
+});
+
+document.addEventListener("visibilitychange", () => {
+  if (!document.hidden) {
+    checkForGitHubUpdate();
+  }
+});
+
+setInterval(checkForGitHubUpdate, UPDATE_POLL_MS);
 
 function getStrengthProfile(acc) {
   const clamped = Math.max(60, Math.min(99, Number(acc) || 85));
@@ -176,7 +226,7 @@ function saveAccuracySetting(acc) {
   if (chrome.storage && chrome.storage.local) {
     chrome.storage.local.set({ [STORAGE_KEY]: targetAccuracy }).catch(() => {});
   }
-  if (isWatching && engineReady && latestFen) {
+  if (isWatching && engineReady && latestFen && !updateRequired) {
     lastEvaluatedFen = "";
     analyzeFen(latestFen);
   }
@@ -240,8 +290,8 @@ function setEngineUiState(state, text) {
   engineBoxEl.className = `card ${state === "ready" ? "ready" : state === "loading" ? "loading" : ""}`.trim();
   engineStatusEl.className = state === "ready" ? "ready" : state === "error" ? "error" : "";
   engineStatusEl.textContent = text;
-  loadBtn.disabled = engineLoading || engineReady;
-  startBtn.disabled = !engineReady || isWatching;
+  loadBtn.disabled = engineLoading || engineReady || updateRequired;
+  startBtn.disabled = !engineReady || isWatching || updateRequired;
   stopBtn.disabled = !isWatching;
   syncWatchBadge();
 }
@@ -282,7 +332,7 @@ function markEngineReady() {
   engineReady = true;
   applyStrengthOptionsToWorker();
   setEngineUiState("ready", `Stockfish ready (loaded in ${tookSec}s)`);
-  if (isWatching && latestFen && latestFen !== lastEvaluatedFen) {
+  if (isWatching && latestFen && latestFen !== lastEvaluatedFen && !updateRequired) {
     analyzeFen(latestFen);
   }
 }
@@ -310,6 +360,7 @@ function attachWorker(workerUrl, workerType) {
       markEngineReady();
     } else if (line.startsWith("bestmove ")) {
       if (!engineReady) markEngineReady();
+      if (updateRequired) return;
       const parts = line.trim().split(/\s+/);
       const uci = parts[1] && parts[1] !== "(none)" ? parts[1] : "";
       if (!uci) {
@@ -368,7 +419,7 @@ function attachWorker(workerUrl, workerType) {
 }
 
 function loadStockfish() {
-  if (engineReady || engineLoading) return;
+  if (engineReady || engineLoading || updateRequired) return;
 
   engineLoading = true;
   engineReady = false;
@@ -408,7 +459,7 @@ function loadStockfish() {
 }
 
 function analyzeFen(fen) {
-  if (!fen || !engineReady || !engineWorker || !isWatching) return;
+  if (!fen || !engineReady || !engineWorker || !isWatching || updateRequired) return;
   const prof = getStrengthProfile(targetAccuracy);
   latestFen = fen;
   lastEvaluatedFen = fen;
@@ -433,6 +484,7 @@ loadBtn.addEventListener("click", () => {
 });
 
 startBtn.addEventListener("click", () => {
+  if (updateRequired) return;
   if (!engineReady) {
     statusEl.textContent = "Load Stockfish first before pressing Start.";
     return;
@@ -469,13 +521,13 @@ chrome.runtime.onMessage.addListener((msg) => {
   if (msg.type === "WATCHER_STATE") {
     statusEl.textContent = msg.status;
     movesEl.value = msg.moves;
-    isWatching = Boolean(msg.watching);
+    isWatching = Boolean(msg.watching) && !updateRequired;
     setEngineUiState(
       engineReady ? "ready" : engineLoading ? "loading" : "",
       engineStatusEl.textContent
     );
 
-    if (!isWatching) {
+    if (!isWatching || updateRequired) {
       setBestMoveText("--");
       return;
     }
